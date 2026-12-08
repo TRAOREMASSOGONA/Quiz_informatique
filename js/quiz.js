@@ -1,118 +1,146 @@
-const CHEMIN_QUESTIONS = "données/questions.json";
-const NOMBRE_QUESTIONS_PAR_PARTIE = 10;
+import { preparerTirageQuiz } from "./questions.js";
 
-/**
- * Charge et valide la banque de questions depuis le fichier JSON.
- * Lève une erreur explicite si le chargement échoue ou si le format est invalide.
- */
-export async function chargerBanqueQuestions(chemin = CHEMIN_QUESTIONS) {
-  let reponse;
+const themeScreen = document.getElementById("theme-screen");
+const quizScreen = document.getElementById("quiz-screen");
+const themeForm = document.getElementById("theme-form");
+const errorMessage = document.getElementById("app-error");
+const startButton = document.getElementById("start-quiz");
+const previousButton = document.getElementById("previous-button");
+const nextButton = document.getElementById("next-button");
+const finishButton = document.getElementById("finish-button");
+const answerFieldset = document.getElementById("question-options");
 
-  try {
-    reponse = await fetch(chemin, { cache: "no-store" });
-  } catch (reseauErreur) {
-    throw new Error(
-      `Impossible de charger "${chemin}". Vérifiez que l'application est lancée via un serveur HTTP local (ex. : Live Server ou python -m http.server) et non en file://.`
-    );
-  }
+let themeActuel = "";
+let questionsActuelles = [];
+let reponses = [];
+let indexQuestion = 0;
 
-  if (!reponse.ok) {
-    throw new Error(
-      `Échec du chargement de "${chemin}" (code HTTP ${reponse.status} : ${reponse.statusText}).`
-    );
-  }
+const nomsThemes = {
+  algorithmique: "Algorithmique",
+  reseaux: "Réseaux informatiques",
+};
 
-  let donnees;
-  try {
-    donnees = await reponse.json();
-  } catch (jsonErreur) {
-    throw new Error(
-      `Le fichier "${chemin}" ne contient pas un JSON valide (${jsonErreur.message}).`
-    );
-  }
-
-  const listeQuestions = Array.isArray(donnees) ? donnees : donnees?.questions;
-
-  if (!Array.isArray(listeQuestions) || listeQuestions.length === 0) {
-    throw new Error(
-      `La banque de questions dans "${chemin}" est vide ou mal structurée.`
-    );
-  }
-
-  return listeQuestions;
+function afficherErreur(message) {
+  errorMessage.textContent = message;
+  errorMessage.hidden = false;
 }
 
-/**
- * Retourne uniquement les questions correspondant au thème choisi.
- */
-export function filtrerQuestionsParTheme(questions, themeChoisi) {
-  if (!Array.isArray(questions) || !themeChoisi) {
-    return [];
+function effacerErreur() {
+  errorMessage.textContent = "";
+  errorMessage.hidden = true;
+}
+
+function compterReponses() {
+  return reponses.filter((reponse) => reponse !== null).length;
+}
+
+function afficherQuestion() {
+  const question = questionsActuelles[indexQuestion];
+  if (!question) return;
+
+  document.getElementById("current-theme-label").textContent = nomsThemes[themeActuel];
+  document.getElementById("question-position").textContent =
+    "Question " + (indexQuestion + 1);
+  document.getElementById("question-number").textContent =
+    "QUESTION " + String(indexQuestion + 1).padStart(2, "0");
+  document.getElementById("question-text").textContent = question.enonce;
+
+  question.propositions.forEach((proposition, index) => {
+    document.getElementById("answer-text-" + index).textContent = proposition;
+    document.getElementById("answer-" + index).checked =
+      reponses[indexQuestion] === index;
+  });
+
+  const progression = document.getElementById("quiz-progress");
+  progression.setAttribute("aria-valuemax", String(questionsActuelles.length));
+  progression.setAttribute("aria-valuenow", String(indexQuestion + 1));
+  document.getElementById("progress-fill").style.width =
+    ((indexQuestion + 1) / questionsActuelles.length) * 100 + "%";
+
+  const nombreReponses = compterReponses();
+  document.getElementById("answered-count").textContent =
+    nombreReponses + " réponse" + (nombreReponses === 1 ? "" : "s") +
+    " saisie" + (nombreReponses === 1 ? "" : "s");
+
+  previousButton.disabled = indexQuestion === 0;
+  nextButton.disabled = indexQuestion === questionsActuelles.length - 1;
+}
+
+themeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  effacerErreur();
+
+  const donneesFormulaire = new FormData(themeForm);
+  themeActuel = donneesFormulaire.get("theme");
+
+  if (!themeActuel) {
+    afficherErreur("Sélectionnez un thème avant de commencer.");
+    return;
   }
 
-  const themeNormalise = String(themeChoisi).trim().toLowerCase();
-  return questions.filter(
-    (q) => String(q.theme || "").trim().toLowerCase() === themeNormalise
+  startButton.disabled = true;
+  try {
+    questionsActuelles = await preparerTirageQuiz(themeActuel);
+    reponses = Array(questionsActuelles.length).fill(null);
+    indexQuestion = 0;
+    themeScreen.hidden = true;
+    quizScreen.hidden = false;
+    afficherQuestion();
+  } catch (erreur) {
+    afficherErreur(erreur.message);
+  } finally {
+    startButton.disabled = false;
+  }
+});
+
+answerFieldset.addEventListener("change", (event) => {
+  if (event.target.name !== "answer" || !questionsActuelles.length) return;
+
+  const choix = Number(event.target.value);
+  if (!Number.isInteger(choix) || choix < 0 || choix > 3) return;
+
+  reponses[indexQuestion] = choix;
+  afficherQuestion();
+  document.dispatchEvent(
+    new CustomEvent("quiz:answer-change", {
+      detail: { theme: themeActuel, index: indexQuestion, answer: choix },
+    })
   );
-}
+});
 
-/**
- * Mélange un tableau sans modifier l'original (algorithme de Fisher-Yates).
- */
-export function melangerTableau(tableau) {
-  const copie = [...tableau];
+previousButton.addEventListener("click", () => {
+  if (indexQuestion === 0) return;
+  indexQuestion -= 1;
+  afficherQuestion();
+});
 
-  for (let i = copie.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copie[i], copie[j]] = [copie[j], copie[i]];
-  }
+nextButton.addEventListener("click", () => {
+  if (indexQuestion >= questionsActuelles.length - 1) return;
+  indexQuestion += 1;
+  afficherQuestion();
+});
 
-  return copie;
-}
+finishButton.addEventListener("click", () => {
+  if (!questionsActuelles.length) return;
 
-/**
- * Tire `nombre` questions sans doublon pour un thème donné.
- */
-export function tirerQuestionsSansDoublon(
-  questions,
-  themeChoisi,
-  nombre = NOMBRE_QUESTIONS_PAR_PARTIE
-) {
-  const questionsDuTheme = filtrerQuestionsParTheme(questions, themeChoisi);
+  document.dispatchEvent(
+    new CustomEvent("quiz:finish-request", {
+      detail: {
+        theme: themeActuel,
+        questions: [...questionsActuelles],
+        answers: [...reponses],
+      },
+    })
+  );
+});
 
-  if (questionsDuTheme.length === 0) {
-    throw new Error(`Aucune question trouvée pour le thème "${themeChoisi}".`);
-  }
-
-  if (questionsDuTheme.length < nombre) {
-    throw new Error(
-      `Le thème "${themeChoisi}" ne contient que ${questionsDuTheme.length} question(s) (${nombre} requises).`
-    );
-  }
-
-  const melangees = melangerTableau(questionsDuTheme);
-  const selection = melangees.slice(0, nombre);
-
-  // Vérification défensive d'absence de doublons par identifiant
-  const idsVus = new Set();
-  for (const q of selection) {
-    if (idsVus.has(q.id)) {
-      throw new Error(`Doublon détecté lors du tirage sur l'identifiant "${q.id}".`);
-    }
-    idsVus.add(q.id);
-  }
-
-  return selection;
-}
-
-/**
- * Fonction tout-en-un pratique pour démarrer une tentative sur un thème.
- */
-export async function preparerTirageQuiz(
-  themeChoisi,
-  nombre = NOMBRE_QUESTIONS_PAR_PARTIE,
-  chemin = CHEMIN_QUESTIONS
-) {
-  const banque = await chargerBanqueQuestions(chemin);
-  return tirerQuestionsSansDoublon(banque, themeChoisi, nombre);
-}
+document.getElementById("back-to-themes").addEventListener("click", (event) => {
+  event.preventDefault();
+  themeScreen.hidden = false;
+  quizScreen.hidden = true;
+  questionsActuelles = [];
+  reponses = [];
+  indexQuestion = 0;
+  themeForm.reset();
+  effacerErreur();
+});
