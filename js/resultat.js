@@ -185,27 +185,63 @@ boutonRecommencer.addEventListener("click", async () => {
 });
 
 function afficherHistorique() {
-    const historique = recupererHistorique();
-    const liste = document.getElementById("history-list");
+  const tentatives = recupererHistorique()
+    .filter((tentative) =>
+      tentative &&
+      typeof tentative.theme === "string" &&
+      Number.isFinite(tentative.score) &&
+      Number.isFinite(tentative.total) &&
+      typeof tentative.date === "string" &&
+      !Number.isNaN(Date.parse(tentative.date))
+    )
+    .reverse();
+  const liste = document.getElementById("history-list");
 
-    liste.innerHTML = "";
+  liste.replaceChildren();
+  if (tentatives.length === 0) {
+    const message = document.createElement("p");
+    message.className = "history-empty";
+    message.textContent = "Aucune tentative enregistrée pour le moment.";
+    liste.appendChild(message);
+    return;
+  }
 
-    if (historique.length === 0) {
-        liste.textContent = "Aucune tentative enregistrée.";
-        return;
-    }
+  tentatives.forEach((tentative) => {
+    const element = document.createElement("article");
+    element.className = "history-item";
+    element.setAttribute("role", "listitem");
 
-    historique.reverse().forEach((tentative) => {
-        const element = document.createElement("div");
+    const details = document.createElement("div");
+    const theme = document.createElement("p");
+    theme.className = "history-item__theme";
+    theme.textContent = tentative.theme;
 
-        const date = new Date(tentative.date).toLocaleString("fr-FR");
-
-        element.textContent =
-            `${tentative.theme} | Score : ${tentative.score}/${tentative.total} | ${date}`;
-
-        liste.appendChild(element);
+    const date = new Date(tentative.date);
+    const dateAffichee = document.createElement("time");
+    dateAffichee.className = "history-item__date";
+    dateAffichee.dateTime = date.toISOString();
+    dateAffichee.textContent = date.toLocaleString("fr-FR", {
+      dateStyle: "medium",
+      timeStyle: "short",
     });
+    details.append(theme, dateAffichee);
+
+    const score = document.createElement("p");
+    score.className = "history-item__score";
+    score.setAttribute("aria-label", `Score : ${tentative.score} sur ${tentative.total}`);
+    const scoreValeur = document.createElement("strong");
+    scoreValeur.textContent = String(tentative.score);
+    const scoreTotal = document.createElement("span");
+    scoreTotal.textContent = `/ ${tentative.total} points`;
+    score.append(scoreValeur, scoreTotal);
+
+    element.append(details, score);
+    liste.appendChild(element);
+  });
 }
+
+afficherHistorique();
+document.addEventListener("quiz:back-to-themes", afficherHistorique);
 
 boutonThemes.addEventListener("click", () => {
   document.dispatchEvent(new CustomEvent("quiz:back-to-themes"));
