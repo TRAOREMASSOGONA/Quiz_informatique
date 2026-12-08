@@ -85,6 +85,7 @@ themeForm.addEventListener("submit", async (event) => {
     indexQuestion = 0;
     themeScreen.hidden = true;
     quizScreen.hidden = false;
+    document.getElementById("results-screen").hidden = true;
     afficherQuestion();
   } catch (erreur) {
     afficherErreur(erreur.message);
@@ -136,11 +137,33 @@ finishButton.addEventListener("click", () => {
 
 document.getElementById("back-to-themes").addEventListener("click", (event) => {
   event.preventDefault();
+  document.dispatchEvent(new CustomEvent("quiz:back-to-themes"));
+});
+
+document.addEventListener("quiz:restart-theme", async (event) => {
+  const { theme, questions } = event.detail || {};
+  if (!Array.isArray(questions) || !questions.length) return;
+
+  themeActuel = theme;
+  questionsActuelles = questions;
+  reponses = Array(questions.length).fill(null);
+  indexQuestion = 0;
+  themeScreen.hidden = true;
+  quizScreen.hidden = false;
+  document.getElementById("results-screen").hidden = true;
+  afficherQuestion();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+document.addEventListener("quiz:back-to-themes", () => {
   themeScreen.hidden = false;
   quizScreen.hidden = true;
+  document.getElementById("results-screen").hidden = true;
+  document.getElementById("loading-screen").hidden = true;
   questionsActuelles = [];
   reponses = [];
   indexQuestion = 0;
   themeForm.reset();
   effacerErreur();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 });

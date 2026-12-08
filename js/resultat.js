@@ -1,244 +1,156 @@
 import { preparerTirageQuiz } from "./questions.js";
 
-const SECTION_QUIZ_ID = "quiz-section";
-const SECTION_RESULTATS_ID = "results-section";
-const CONTENEUR_RESULTATS_ID = "results-container";
+const DUREE_CHARGEMENT_MS = 1900;
+
+const ecranQuiz = document.getElementById("quiz-screen");
+const ecranChargement = document.getElementById("loading-screen");
+const ecranResultats = document.getElementById("results-screen");
+const dialogueFin = document.getElementById("finish-dialog");
+const boutonConfirmer = document.getElementById("confirm-finish");
+const boutonRetourQuiz = document.getElementById("return-to-quiz");
+const boutonRecommencer = document.getElementById("restart-quiz");
+const boutonThemes = document.getElementById("return-to-themes");
+
+let tentativeEnCours = null;
+let transitionEnCours = false;
 
 function estReponseValide(reponse) {
-  return Number.isInteger(reponse) && reponse >= 0 && reponse <= 3;
+  return Number.isInteger(reponse) && reponse >= 0 && reponse < 4;
 }
 
-function compterQuestionsSansReponse(questions, answers) {
-  let sansReponse = 0;
-
-  for (let i = 0; i < questions.length; i += 1) {
-    if (!estReponseValide(answers[i])) {
-      sansReponse += 1;
-    }
-  }
-
-  return sansReponse;
+function compterSansReponse(answers) {
+  return answers.filter((answer) => !estReponseValide(answer)).length;
 }
 
-export function calculerScore(questions, answers) {
-  let score = 0;
-  const total = questions.length;
-
-  for (let i = 0; i < total; i += 1) {
-    const reponseEtudiant = answers[i];
-    const bonneReponse = questions[i].bonneReponse;
-
-    if (estReponseValide(reponseEtudiant) && reponseEtudiant === bonneReponse) {
-      score += 1;
-    }
-  }
-
-  return {
-    score,
-    total,
-    scoreSur10: total === 10 ? score : Number(((score / total) * 10).toFixed(1)),
-  };
+function calculerScore(questions, answers) {
+  return questions.reduce(
+    (score, question, index) =>
+      score + (answers[index] === question.bonneReponse ? 1 : 0),
+    0
+  );
 }
 
-function obtenirOuCreerSectionResultats() {
-  let section = document.getElementById(SECTION_RESULTATS_ID);
-  if (section) return section;
+function nommerTheme(theme) {
+  const normalise = String(theme).trim().toLocaleLowerCase("fr");
+  if (normalise.includes("reseau")) return "Réseaux informatiques";
+  if (normalise.includes("algorithm")) return "Algorithmique";
+  return theme || "Quiz informatique";
+}
 
-  section = document.createElement("section");
-  section.id = SECTION_RESULTATS_ID;
-  section.style.display = "none";
+function afficherReponse(question, index) {
+  return estReponseValide(index)
+    ? question.propositions[index]
+    : "Aucune réponse saisie";
+}
 
-  const conteneur = document.createElement("div");
-  conteneur.id = CONTENEUR_RESULTATS_ID;
-  section.appendChild(conteneur);
+function preparerBilan({ theme, questions, answers }) {
+  const score = calculerScore(questions, answers);
+  const sansReponse = compterSansReponse(answers);
+  const pourcentage = questions.length ? (score / questions.length) * 100 : 0;
 
-  const sectionQuiz = document.getElementById(SECTION_QUIZ_ID);
-  if (sectionQuiz && sectionQuiz.parentNode) {
-    sectionQuiz.parentNode.insertBefore(section, sectionQuiz.nextSibling);
+  document.getElementById("result-theme").textContent = nommerTheme(theme).toLocaleUpperCase("fr");
+  document.getElementById("final-score").textContent = String(score);
+  document.getElementById("score-ring").style.setProperty("--score-angle", `${pourcentage}%`);
+  document.getElementById("results-summary").textContent =
+    `Vous avez répondu à ${questions.length - sansReponse} question(s) sur ${questions.length}. Voici votre corrigé détaillé.`;
+  document.getElementById("correction-count").textContent = `${questions.length} questions corrigées`;
+
+  const titre = document.getElementById("result-heading");
+  const message = document.getElementById("result-message");
+  if (score >= 8) {
+    titre.textContent = "Très bon travail";
+    message.textContent = "Vos bases sont solides. Continuez sur cette lancée.";
+  } else if (score >= 5) {
+    titre.textContent = "Vous progressez";
+    message.textContent = "Le corrigé vous aidera à consolider les notions à revoir.";
   } else {
-    document.body.appendChild(section);
+    titre.textContent = "Une bonne base pour progresser";
+    message.textContent = "Prenez le temps de lire les explications, puis retentez le quiz.";
   }
 
-  return section;
-}
-
-function afficherSectionResultats() {
-  const sectionQuiz = document.getElementById(SECTION_QUIZ_ID);
-  if (sectionQuiz) {
-    sectionQuiz.style.display = "none";
-  }
-
-  const sectionResultats = obtenirOuCreerSectionResultats();
-  sectionResultats.style.display = "block";
-  return document.getElementById(CONTENEUR_RESULTATS_ID);
-}
-
-function revenirAuQuiz() {
-  const sectionResultats = document.getElementById(SECTION_RESULTATS_ID);
-  if (sectionResultats) {
-    sectionResultats.style.display = "none";
-  }
-
-  const sectionQuiz = document.getElementById(SECTION_QUIZ_ID);
-  if (sectionQuiz) {
-    sectionQuiz.style.display = "block";
-  }
-}
-
-function demanderConfirmationRemise(nbSansReponse, onConfirmer, onRevenir) {
-  const conteneur = afficherSectionResultats();
-  conteneur.innerHTML = "";
-
-  const titre = document.createElement("h2");
-  titre.textContent = "Questions sans réponse détectées";
-
-  const message = document.createElement("p");
-  message.textContent =
-    nbSansReponse === 1
-      ? "Il reste 1 question sans réponse. Voulez-vous revenir au QCM ou confirmer la remise de votre copie ?"
-      : `Il reste ${nbSansReponse} questions sans réponse. Voulez-vous revenir au QCM ou confirmer la remise de votre copie ?`;
-
-  const boutonRetour = document.createElement("button");
-  boutonRetour.type = "button";
-  boutonRetour.textContent = "Revenir au QCM";
-  boutonRetour.addEventListener("click", () => {
-    sectionMasquerConfirmation(conteneur);
-    onRevenir();
-  });
-
-  const boutonConfirmer = document.createElement("button");
-  boutonConfirmer.type = "button";
-  boutonConfirmer.textContent = "Confirmer la remise";
-  boutonConfirmer.addEventListener("click", onConfirmer);
-
-  conteneur.append(titre, message, boutonRetour, boutonConfirmer);
-}
-
-function sectionMasquerConfirmation(conteneur) {
-  conteneur.innerHTML = "";
-  revenirAuQuiz();
-}
-
-function formaterReponse(question, indexReponse) {
-  if (!estReponseValide(indexReponse)) {
-    return "Aucune réponse saisie";
-  }
-  return question.propositions[indexReponse] ?? "Réponse invalide";
-}
-
-function rendreResultatsEtCorrige({ theme, questions, answers }) {
-  const conteneur = afficherSectionResultats();
-  const bilan = calculerScore(questions, answers);
-
-  conteneur.innerHTML = "";
-
-  const resume = document.createElement("div");
-  const titre = document.createElement("h2");
-  titre.textContent = `Résultats — ${theme || "Quiz"}`;
-
-  const scoreTexte = document.createElement("p");
-  scoreTexte.textContent = `Score final : ${bilan.scoreSur10} / 10 (${bilan.score} bonne(s) réponse(s) sur ${bilan.total})`;
-
-  resume.append(titre, scoreTexte);
-  conteneur.appendChild(resume);
-
-  const listeCorrige = document.createElement("div");
+  const liste = document.getElementById("correction-list");
+  const modele = document.getElementById("correction-item-template");
+  liste.replaceChildren();
 
   questions.forEach((question, index) => {
-    const reponseEtudiant = answers[index];
-    const estCorrecte =
-      estReponseValide(reponseEtudiant) && reponseEtudiant === question.bonneReponse;
+    const element = modele.content.firstElementChild.cloneNode(true);
+    const status = element.querySelector(".answer-status");
+    const correcte = answers[index] === question.bonneReponse;
+    const repondue = estReponseValide(answers[index]);
 
-    const carte = document.createElement("article");
-
-    const entete = document.createElement("h3");
-    entete.textContent = `Question ${index + 1} (${estCorrecte ? "+1 pt — Correct" : "0 pt — Incorrect"})`;
-
-    const enonce = document.createElement("p");
-    enonce.textContent = `Énoncé : ${question.enonce}`;
-
-    const votreReponse = document.createElement("p");
-    votreReponse.textContent = `Votre réponse : ${formaterReponse(question, reponseEtudiant)}`;
-
-    const bonneReponse = document.createElement("p");
-    bonneReponse.textContent = `Bonne réponse : ${formaterReponse(question, question.bonneReponse)}`;
-
-    const explication = document.createElement("p");
-    explication.textContent = `Explication : ${question.explication}`;
-
-    carte.append(entete, enonce, votreReponse, bonneReponse, explication);
-    listeCorrige.appendChild(carte);
+    element.querySelector(".correction-item__number").textContent =
+      `QUESTION ${String(index + 1).padStart(2, "0")}`;
+    status.className = "answer-status " + (correcte
+      ? "answer-status--correct"
+      : repondue ? "answer-status--incorrect" : "answer-status--pending");
+    status.textContent = correcte ? "+1 point · Correcte" : repondue ? "À revoir" : "Sans réponse";
+    element.querySelector(".correction-item__question").textContent = question.enonce;
+    element.querySelector("[data-user-answer]").textContent = afficherReponse(question, answers[index]);
+    element.querySelector("[data-correct-answer]").textContent = afficherReponse(question, question.bonneReponse);
+    element.querySelector("[data-explanation]").textContent = question.explication;
+    liste.appendChild(element);
   });
-
-  conteneur.appendChild(listeCorrige);
-
-  const actions = document.createElement("div");
-
-  const boutonRecommencerMemeTheme = document.createElement("button");
-  boutonRecommencerMemeTheme.type = "button";
-  boutonRecommencerMemeTheme.textContent = "Recommencer (nouveau tirage)";
-  boutonRecommencerMemeTheme.addEventListener("click", async () => {
-    try {
-      const nouvellesQuestions = await preparerTirageQuiz(theme, questions.length);
-      const sectionResultats = document.getElementById(SECTION_RESULTATS_ID);
-      if (sectionResultats) sectionResultats.style.display = "none";
-
-      const sectionQuiz = document.getElementById(SECTION_QUIZ_ID);
-      if (sectionQuiz) sectionQuiz.style.display = "block";
-
-      document.dispatchEvent(
-        new CustomEvent("quiz:restart-theme", {
-          detail: { theme, questions: nouvellesQuestions },
-        })
-      );
-    } catch (erreur) {
-      const erreurEl = document.createElement("p");
-      erreurEl.textContent = erreur.message;
-      conteneur.appendChild(erreurEl);
-    }
-  });
-
-  const boutonChoixThemes = document.createElement("button");
-  boutonChoixThemes.type = "button";
-  boutonChoixThemes.textContent = "Retour au choix des thèmes";
-  boutonChoixThemes.addEventListener("click", () => {
-    const sectionResultats = document.getElementById(SECTION_RESULTATS_ID);
-    if (sectionResultats) sectionResultats.style.display = "none";
-
-    const boutonRetourThemes = document.getElementById("back-to-themes");
-    if (boutonRetourThemes) {
-      boutonRetourThemes.click();
-    } else {
-      document.dispatchEvent(new CustomEvent("quiz:back-to-themes"));
-    }
-  });
-
-  actions.append(boutonRecommencerMemeTheme, boutonChoixThemes);
-  conteneur.appendChild(actions);
 }
 
-function gererDemandeFinQuiz(event) {
-  const detail = event.detail || {};
-  const questions = Array.isArray(detail.questions) ? detail.questions : [];
-  const answers = Array.isArray(detail.answers) ? detail.answers : [];
-  const theme = detail.theme || "";
+function afficherResultats() {
+  preparerBilan(tentativeEnCours);
+  ecranChargement.hidden = true;
+  ecranChargement.classList.remove("is-active");
+  ecranResultats.hidden = false;
+  transitionEnCours = false;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
 
-  if (questions.length === 0) {
+function lancerTransition() {
+  if (!tentativeEnCours || transitionEnCours) return;
+  transitionEnCours = true;
+  dialogueFin.close();
+  ecranQuiz.hidden = true;
+  ecranResultats.hidden = true;
+  ecranChargement.hidden = false;
+  ecranChargement.classList.remove("is-active");
+  requestAnimationFrame(() => ecranChargement.classList.add("is-active"));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.setTimeout(afficherResultats, DUREE_CHARGEMENT_MS);
+}
+
+document.addEventListener("quiz:finish-request", (event) => {
+  const { theme, questions, answers } = event.detail || {};
+  if (!Array.isArray(questions) || !questions.length || !Array.isArray(answers)) return;
+
+  tentativeEnCours = { theme, questions, answers };
+  const sansReponse = compterSansReponse(answers);
+  if (sansReponse > 0) {
+    document.getElementById("unanswered-count").textContent =
+      `${sansReponse} question${sansReponse > 1 ? "s" : ""} sans réponse`;
+    dialogueFin.showModal();
     return;
   }
 
-  const nbSansReponse = compterQuestionsSansReponse(questions, answers);
+  lancerTransition();
+});
 
-  if (nbSansReponse > 0) {
-    demanderConfirmationRemise(
-      nbSansReponse,
-      () => rendreResultatsEtCorrige({ theme, questions, answers }),
-      revenirAuQuiz
+boutonConfirmer.addEventListener("click", lancerTransition);
+boutonRetourQuiz.addEventListener("click", () => dialogueFin.close());
+
+boutonRecommencer.addEventListener("click", async () => {
+  if (!tentativeEnCours) return;
+  boutonRecommencer.disabled = true;
+  try {
+    const questions = await preparerTirageQuiz(
+      tentativeEnCours.theme,
+      tentativeEnCours.questions.length
     );
-    return;
+    document.dispatchEvent(new CustomEvent("quiz:restart-theme", {
+      detail: { theme: tentativeEnCours.theme, questions },
+    }));
+  } catch (erreur) {
+    document.getElementById("result-message").textContent = erreur.message;
+  } finally {
+    boutonRecommencer.disabled = false;
   }
+});
 
-  rendreResultatsEtCorrige({ theme, questions, answers });
-}
-
-document.addEventListener("quiz:finish-request", gererDemandeFinQuiz);
+boutonThemes.addEventListener("click", () => {
+  document.dispatchEvent(new CustomEvent("quiz:back-to-themes"));
+});

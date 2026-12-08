@@ -168,6 +168,23 @@
           </nav>
         </section>
 
+        <section class="screen screen--loading" id="loading-screen" aria-live="polite" aria-busy="true" hidden>
+          <div class="loading-card">
+            <span class="loading-mark" aria-hidden="true">
+              <svg viewBox="0 0 40 40" fill="none">
+                <rect x="5" y="6" width="30" height="28" rx="9" fill="currentColor" opacity=".12" />
+                <path d="M13 13h14M13 19h9M13 25h5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+                <path d="m25 25 2.2 2.2L32 22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <p class="eyebrow eyebrow--muted">CORRECTION EN COURS</p>
+            <h1>On prépare votre bilan</h1>
+            <p class="loading-copy">Vos réponses sont analysées et les explications sont organisées.</p>
+            <div class="loading-indicator" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="loading-track" aria-hidden="true"><span class="loading-track__fill"></span></div>
+          </div>
+        </section>
+
         <section class="screen screen--results" id="results-screen" data-screen="results" aria-labelledby="results-title" hidden>
           <div class="results-heading">
             <p class="eyebrow"><svg class="eyebrow__icon" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m10 2 1.8 5.2L17 9l-5.2 1.8L10 16l-1.8-5.2L3 9l5.2-1.8L10 2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m15.5 13 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" fill="currentColor"/></svg> SESSION TERMINÉE</p>
