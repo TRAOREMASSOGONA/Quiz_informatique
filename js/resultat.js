@@ -1,5 +1,10 @@
 import { preparerTirageQuiz } from "./questions.js";
 
+import {
+    enregistrerTentative,
+    recupererHistorique
+} from "./storage.js";
+
 const DUREE_CHARGEMENT_MS = 1900;
 
 const ecranQuiz = document.getElementById("quiz-screen");
@@ -13,6 +18,7 @@ const boutonThemes = document.getElementById("return-to-themes");
 
 let tentativeEnCours = null;
 let transitionEnCours = false;
+let tentativeEnregistree = false;
 
 function estReponseValide(reponse) {
   return Number.isInteger(reponse) && reponse >= 0 && reponse < 4;
@@ -93,11 +99,37 @@ function preparerBilan({ theme, questions, answers }) {
 }
 
 function afficherResultats() {
+
+  // Préparer et afficher le bilan
   preparerBilan(tentativeEnCours);
+
+  // Enregistrer la tentative si elle ne l'a pas déjà été
+  if (!tentativeEnregistree) {
+
+    const score = calculerScore(
+      tentativeEnCours.questions,
+      tentativeEnCours.answers
+    );
+
+    const resultatEnregistre = enregistrerTentative(
+      nommerTheme(tentativeEnCours.theme),
+      score,
+      tentativeEnCours.questions.length
+    );
+
+    if (resultatEnregistre) {
+      tentativeEnregistree = true;
+    }
+  }
+
+  
+
   ecranChargement.hidden = true;
   ecranChargement.classList.remove("is-active");
   ecranResultats.hidden = false;
+  afficherHistorique();
   transitionEnCours = false;
+
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -119,6 +151,7 @@ document.addEventListener("quiz:finish-request", (event) => {
   if (!Array.isArray(questions) || !questions.length || !Array.isArray(answers)) return;
 
   tentativeEnCours = { theme, questions, answers };
+  tentativeEnregistree = false;
   const sansReponse = compterSansReponse(answers);
   if (sansReponse > 0) {
     document.getElementById("unanswered-count").textContent =
@@ -150,6 +183,29 @@ boutonRecommencer.addEventListener("click", async () => {
     boutonRecommencer.disabled = false;
   }
 });
+
+function afficherHistorique() {
+    const historique = recupererHistorique();
+    const liste = document.getElementById("history-list");
+
+    liste.innerHTML = "";
+
+    if (historique.length === 0) {
+        liste.textContent = "Aucune tentative enregistrée.";
+        return;
+    }
+
+    historique.reverse().forEach((tentative) => {
+        const element = document.createElement("div");
+
+        const date = new Date(tentative.date).toLocaleString("fr-FR");
+
+        element.textContent =
+            `${tentative.theme} | Score : ${tentative.score}/${tentative.total} | ${date}`;
+
+        liste.appendChild(element);
+    });
+}
 
 boutonThemes.addEventListener("click", () => {
   document.dispatchEvent(new CustomEvent("quiz:back-to-themes"));
